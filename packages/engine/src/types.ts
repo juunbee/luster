@@ -46,18 +46,21 @@ export interface ModeSystem {
   readonly pairs: readonly PairVerdict[];
 }
 
-/** A full 12-step brand ramp. Every declared brand color gets one (Canon L10). */
+/** A full 12-step brand ramp per mode. Every declared brand color gets one (Canon L10). */
 export interface BrandScale {
   readonly name: string;
   /** Only the accent scale wires to interactive accent roles (Canon L10). */
   readonly isAccent: boolean;
-  /** 12 steps on the Radix functional step-contract, index 0 = step 1. */
-  readonly steps: readonly RoleColor[];
+  /** 12 steps on the Radix functional step-contract, index 0 = step 1, per mode. */
+  readonly light: readonly RoleColor[];
+  readonly dark: readonly RoleColor[];
 }
 
-/** P1 returns the light mode; P2 adds `dark`. Shape is forward-compatible. */
+/** The dual-mode output contract (Canon L6/L10): N brand scales + neutral + state families,
+ *  each `{light, dark}`. State families live inside each ModeSystem's roles. */
 export interface System {
   readonly brandScales: readonly BrandScale[];
-  readonly neutral: readonly RoleColor[];
+  readonly neutral: { readonly light: readonly RoleColor[]; readonly dark: readonly RoleColor[] };
   readonly light: ModeSystem;
+  readonly dark: ModeSystem;
 }

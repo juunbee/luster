@@ -30,6 +30,13 @@ export interface SolveOptions {
    * preferring the darker side (text-like default) on a tie.
    */
   readonly direction?: "darker" | "lighter" | "auto";
+  /**
+   * Perceptual guardrail (Canon L9): minimum OKLCH lightness distance from the background.
+   * Applied after the WCAG solve — pushing further from the background only raises contrast,
+   * so AA still holds. 0 (default) = no floor. Used in dark mode, where WCAG overstates
+   * contrast near black; empirical value 0.30 (spike, 2026-06-17).
+   */
+  readonly minLightnessDistance?: number;
 }
 
 const ITERATIONS = 30; // 2^-30 ≈ 1e-9 precision on L∈[0,1]; far below any measurable step.
@@ -99,25 +106,53 @@ function searchSide(
  * If the target is unreachable from the preferred side(s), returns the maximum
  * achievable with `reached: false` — never a silent miss.
  */
+/**
+ * Enforce the perceptual guardrail: if the result sits closer than `min` to the background in
+ * OKLCH lightness, push it further (same side), clamp to [0,1], re-gamut-map and re-measure.
+ * Distance can only increase contrast, so a reached result stays reached.
+ */
+function applyGuardrail(result: SolveResult, bgL: number, opts: SolveOptions): SolveResult {
+  const min = opts.minLightnessDistance ?? 0;
+  if (min <= 0 || !result.reached) return result;
+  const dist = Math.abs(result.oklch.l - bgL);
+  if (dist >= min) return result;
+  const side: "darker" | "lighter" = result.oklch.l <= bgL ? "darker" : "lighter";
+  const pushedL = side === "darker" ? Math.max(0, bgL - min) : Math.min(1, bgL + min);
+  const probe = ratioAtL(pushedL, opts.hue, opts.chroma, opts.bg, opts.contrast);
+  return {
+    oklch: probe.oklch,
+    rgb: probe.rgb,
+    ratio: probe.ratio,
+    reached: opts.contrast.meets(probe.ratio, opts.target),
+  };
+}
+
 export function solveLightness(opts: SolveOptions): SolveResult {
   const bgL = srgbToOklchL(opts.bg);
   const direction = opts.direction ?? "auto";
 
-  if (direction === "darker") return searchSide("darker", bgL, opts);
-  if (direction === "lighter") return searchSide("lighter", bgL, opts);
-
-  // auto: evaluate both extremes, take a side that reaches; if both reach, prefer the one
-  // with the smaller lightness deviation; if neither reaches, return the better extreme.
-  const darker = searchSide("darker", bgL, opts);
-  const lighter = searchSide("lighter", bgL, opts);
-
-  if (darker.reached && lighter.reached) {
-    const dDev = Math.abs(darker.oklch.l - bgL);
-    const lDev = Math.abs(lighter.oklch.l - bgL);
-    return dDev <= lDev ? darker : lighter;
+  let result: SolveResult;
+  if (direction === "darker") {
+    result = searchSide("darker", bgL, opts);
+  } else if (direction === "lighter") {
+    result = searchSide("lighter", bgL, opts);
+  } else {
+    // auto: evaluate both sides; take a side that reaches; if both reach, prefer the smaller
+    // lightness deviation; if neither reaches, return whichever got closer.
+    const darker = searchSide("darker", bgL, opts);
+    const lighter = searchSide("lighter", bgL, opts);
+    if (darker.reached && lighter.reached) {
+      const dDev = Math.abs(darker.oklch.l - bgL);
+      const lDev = Math.abs(lighter.oklch.l - bgL);
+      result = dDev <= lDev ? darker : lighter;
+    } else if (darker.reached) {
+      result = darker;
+    } else if (lighter.reached) {
+      result = lighter;
+    } else {
+      result = darker.ratio >= lighter.ratio ? darker : lighter;
+    }
   }
-  if (darker.reached) return darker;
-  if (lighter.reached) return lighter;
-  // Neither side reaches — return whichever got closer.
-  return darker.ratio >= lighter.ratio ? darker : lighter;
+
+  return applyGuardrail(result, bgL, opts);
 }

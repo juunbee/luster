@@ -45,24 +45,21 @@ export function generate(input: GenerateInput): System {
   const seeds = resolveSeeds(input.seeds);
   const accent = seeds.find((s) => s.isAccent) ?? seeds[0]!;
 
-  const { roles, neutral } = buildModeRoles({
-    mode: "light",
-    accentSeed: accent.oklch,
-    dominantSeed: accent.oklch,
-    contrast,
-  });
+  const light = buildModeRoles({ mode: "light", accentSeed: accent.oklch, dominantSeed: accent.oklch, contrast });
+  const dark = buildModeRoles({ mode: "dark", accentSeed: accent.oklch, dominantSeed: accent.oklch, contrast });
 
-  const pairs = auditPairs(roles, contrast);
-
+  // Each declared brand color gets a full accessible ramp per mode (Canon L10).
   const brandScales: BrandScale[] = seeds.map((s) => ({
     name: s.name,
     isAccent: s.isAccent,
-    steps: buildRamp(s.oklch, "light"),
+    light: buildRamp(s.oklch, "light"),
+    dark: buildRamp(s.oklch, "dark"),
   }));
 
   return {
     brandScales,
-    neutral,
-    light: { mode: "light", roles, pairs },
+    neutral: { light: light.neutral, dark: dark.neutral },
+    light: { mode: "light", roles: light.roles, pairs: auditPairs(light.roles, contrast) },
+    dark: { mode: "dark", roles: dark.roles, pairs: auditPairs(dark.roles, contrast) },
   };
 }

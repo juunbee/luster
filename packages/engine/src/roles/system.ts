@@ -26,6 +26,11 @@ const BLACK_ROLE: RoleColor = { oklch: { l: 0, c: 0, h: 0 }, rgb: BLACK, hex: "#
 const SOLVE_HEADROOM = 0.12;
 const aim = (target: number): number => target + SOLVE_HEADROOM;
 
+// Dark-mode perceptual guardrail (Canon L9): minimum OKLCH lightness distance for reading pairs.
+// WCAG overstates contrast near black; bare-WCAG dark pairs floored at ~0.285 ΔL in the spike,
+// so 0.30 nudges marginal pairs slightly further than WCAG alone. No-op in light mode (≥0.33).
+const DARK_GUARDRAIL = 0.3;
+
 /**
  * Compute text-on-fill as white or a dark neutral, whichever contrasts more (role floor:
  * "on-accent computed white-or-dark by contrast"). Bounded: if neither candidate hits the
@@ -81,20 +86,25 @@ export function buildModeRoles(args: BuildModeArgs): BuildModeResult {
   const surface = roles["surface"]!.rgb;
   const surfaceActive = roles["surface-active"]!.rgb;
 
+  // Dark mode applies the perceptual guardrail to reading pairs; light mode doesn't need it.
+  const guardrail = mode === "dark" ? DARK_GUARDRAIL : 0;
+
   // Solved neutral foregrounds — solve each against the *hardest* (lowest-contrast) background
-  // it sits on, so it clears on every lighter one. For dark-on-light that's the darkest surface.
-  // text appears on background + all three surfaces → solve vs the darkest (surface-active).
-  const text = solveLightness({ hue: neutralHue, chroma: tint, bg: surfaceActive, target: aim(TARGET.bodyText), contrast });
+  // it sits on, so it clears on every lighter one. For dark-on-light that's the darkest surface
+  // (and in dark mode, the lightest surface — surface-active is the extreme in both).
+  const text = solveLightness({
+    hue: neutralHue, chroma: tint, bg: surfaceActive, target: aim(TARGET.bodyText), contrast, minLightnessDistance: guardrail,
+  });
   roles["text"] = resolve(text.oklch);
-  // text-secondary appears on background + surface → solve vs the darker (surface).
+  // text-secondary appears on background + surface → solve vs the harder (surface).
   roles["text-secondary"] = resolve(
-    solveLightness({ hue: neutralHue, chroma: tint, bg: surface, target: aim(TARGET.largeOrNonText), contrast }).oklch,
+    solveLightness({ hue: neutralHue, chroma: tint, bg: surface, target: aim(TARGET.largeOrNonText), contrast, minLightnessDistance: guardrail }).oklch,
   );
   roles["text-placeholder"] = resolve(
-    solveLightness({ hue: neutralHue, chroma: tint, bg: surface, target: aim(TARGET.largeOrNonText), contrast }).oklch,
+    solveLightness({ hue: neutralHue, chroma: tint, bg: surface, target: aim(TARGET.largeOrNonText), contrast, minLightnessDistance: guardrail }).oklch,
   );
   roles["focus"] = resolve(
-    solveLightness({ hue: neutralHue, chroma: tint, bg, target: aim(TARGET.largeOrNonText), contrast }).oklch,
+    solveLightness({ hue: neutralHue, chroma: tint, bg, target: aim(TARGET.largeOrNonText), contrast, minLightnessDistance: guardrail }).oklch,
   );
 
   // Solids must (a) clear 3:1 vs the mode background as a component and (b) carry readable label
@@ -130,7 +140,7 @@ export function buildModeRoles(args: BuildModeArgs): BuildModeResult {
     });
     roles[`${s.key}-solid`] = resolve(solid.oklch);
     roles[`${s.key}-text`] = resolve(
-      solveLightness({ hue: s.hue, chroma: s.chroma, bg, target: aim(TARGET.bodyText), contrast }).oklch,
+      solveLightness({ hue: s.hue, chroma: s.chroma, bg, target: aim(TARGET.bodyText), contrast, minLightnessDistance: guardrail }).oklch,
     );
     roles[`on-${s.key}`] = computeOnColor(roles[`${s.key}-solid`]!.rgb, TARGET.bodyText, contrast).color;
   }
