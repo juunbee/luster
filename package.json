@@ -1,0 +1,15 @@
+{
+  "name": "luster",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Luster — bridge from a brand palette to an accessible product color system",
+  "packageManager": "pnpm@11.1.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

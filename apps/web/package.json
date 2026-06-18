@@ -1,0 +1,27 @@
+{
+  "name": "@luster/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Luster v1 web shell (Vite + React + TS) — consumes @luster/engine",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview",
+    "test": "echo \"no app tests yet\" && exit 0"
+  },
+  "dependencies": {
+    "@luster/engine": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
