@@ -19,6 +19,7 @@
     "culori": "^4.0.1"
   },
   "devDependencies": {
+    "@types/culori": "^4.0.1",
     "@types/node": "^22.10.0",
     "colorjs.io": "^0.5.2",
     "fast-check": "^3.23.1",
