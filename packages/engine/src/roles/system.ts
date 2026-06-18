@@ -16,7 +16,9 @@ function resolve(oklch: Oklch): RoleColor {
 }
 
 const WHITE: Srgb = { r: 1, g: 1, b: 1 };
+const BLACK: Srgb = { r: 0, g: 0, b: 0 };
 const WHITE_ROLE: RoleColor = { oklch: { l: 1, c: 0, h: 0 }, rgb: WHITE, hex: "#ffffff" };
+const BLACK_ROLE: RoleColor = { oklch: { l: 0, c: 0, h: 0 }, rgb: BLACK, hex: "#000000" };
 
 // Solve to slightly above the displayed target so emitted pairs clear it with margin under any
 // reasonable luminance pipeline (browsers, third-party checkers) — never ship a color sitting
@@ -31,16 +33,15 @@ const aim = (target: number): number => target + SOLVE_HEADROOM;
  */
 function computeOnColor(
   fill: Srgb,
-  dark: RoleColor,
   target: number,
   contrast: ContrastFn,
 ): { color: RoleColor; reached: boolean } {
   const cWhite = contrast.measure(WHITE, fill);
-  const cDark = contrast.measure(dark.rgb, fill);
-  const useWhite = cWhite >= cDark;
-  const best = useWhite ? cWhite : cDark;
+  const cBlack = contrast.measure(BLACK, fill);
+  const useWhite = cWhite >= cBlack;
+  const best = useWhite ? cWhite : cBlack;
   return {
-    color: useWhite ? WHITE_ROLE : dark,
+    color: useWhite ? WHITE_ROLE : BLACK_ROLE,
     reached: contrast.meets(best, target),
   };
 }
@@ -96,37 +97,42 @@ export function buildModeRoles(args: BuildModeArgs): BuildModeResult {
     solveLightness({ hue: neutralHue, chroma: tint, bg, target: aim(TARGET.largeOrNonText), contrast }).oklch,
   );
 
-  // Accent: solve the fill against white for body-text contrast (Q2 §3.4 pt.4) — the lightest
-  // brand-hue solid where the label is readable. This also clears 3:1 vs the light background,
-  // so the solid works both as a component and as a text background. Hover one notch further.
+  // Solids must (a) clear 3:1 vs the mode background as a component and (b) carry readable label
+  // text. The polarity flips by mode: in light mode the solid is dark with WHITE text (solve the
+  // fill against white); in dark mode the solid is light with BLACK text (solve against black),
+  // else a dark solid vanishes on the dark background (Q2 §3.4 pt.4; the dual-mode crux).
+  const solidRef = mode === "light" ? WHITE : BLACK;
+  const solidDir: "darker" | "lighter" = mode === "light" ? "darker" : "lighter";
+
   const accent = solveLightness({
     hue: accentSeed.h,
     chroma: accentSeed.c,
-    bg: WHITE,
+    bg: solidRef,
     target: aim(TARGET.bodyText),
     contrast,
-    direction: "darker",
+    direction: solidDir,
   });
   roles["accent"] = resolve(accent.oklch);
+  // Hover moves one notch further from the background (more contrast) in either mode.
   const hoverL = mode === "light" ? Math.max(0, accent.oklch.l - 0.05) : Math.min(1, accent.oklch.l + 0.05);
   roles["accent-hover"] = resolve({ l: hoverL, c: accent.oklch.c, h: accent.oklch.h });
-  roles["on-accent"] = computeOnColor(roles["accent"]!.rgb, roles["text"]!, TARGET.bodyText, contrast).color;
+  roles["on-accent"] = computeOnColor(roles["accent"]!.rgb, TARGET.bodyText, contrast).color;
 
-  // State families: solid (solved against white so its label is readable), inline text, on-color.
+  // State families: solid (solved so its label is readable), inline text, on-color.
   for (const s of STATE_FAMILIES) {
     const solid = solveLightness({
       hue: s.hue,
       chroma: s.chroma,
-      bg: WHITE,
+      bg: solidRef,
       target: aim(TARGET.bodyText),
       contrast,
-      direction: "darker",
+      direction: solidDir,
     });
     roles[`${s.key}-solid`] = resolve(solid.oklch);
     roles[`${s.key}-text`] = resolve(
       solveLightness({ hue: s.hue, chroma: s.chroma, bg, target: aim(TARGET.bodyText), contrast }).oklch,
     );
-    roles[`on-${s.key}`] = computeOnColor(roles[`${s.key}-solid`]!.rgb, roles["text"]!, TARGET.bodyText, contrast).color;
+    roles[`on-${s.key}`] = computeOnColor(roles[`${s.key}-solid`]!.rgb, TARGET.bodyText, contrast).color;
   }
 
   return { roles, neutral };
